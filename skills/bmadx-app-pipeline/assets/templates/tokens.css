@@ -1,0 +1,37 @@
+/* Single source of design tokens. Imported by the app and by every mockup.
+   The values below are only a neutral starting point; replace them once U1 to U3 are approved. */
+:root {
+  /* U1 Palette */
+  --primary: #2F5BD3;
+  --primary-pressed: #2447A8;
+  --primary-light: #E8EEFC;
+  --background: #FFFFFF;
+  --surface: #F4F6F8;
+  --border: #D7DCE2;          /* decorative */
+  --control-border: #7A8594;  /* component boundaries, at least 3:1 on the background */
+  --text: #17202B;
+  --text-secondary: #4A5563;
+  --disabled: #E3E7EC;
+  --text-disabled: #5B6573;
+  --success: #17652F;
+  --success-bg: #E6F4EA;
+  --error: #A3221A;
+  --error-bg: #FCEBEA;
+  --warning: #8A5A00;
+  --warning-bg: #FFF4D6;
+
+  /* U2 Typography: rem, 16 px base */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-title-large: 1.75rem;   --leading-title-large: 2.25rem;
+  --text-title-screen: 1.5rem;   --leading-title-screen: 2rem;
+  --text-title-section: 1.25rem; --leading-title-section: 1.75rem;
+  --text-title-card: 1.125rem;   --leading-title-card: 1.5rem;
+  --text-body: 1rem;             --leading-body: 1.5rem;
+  --text-small: 0.875rem;        --leading-small: 1.25rem;
+
+  /* U3 Buttons and shape */
+  --button-height: 3rem;
+  --button-radius: 12px;
+  --card-radius: 16px;
+  --space: 16px;
+}

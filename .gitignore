@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.claude/
+_bmad-output/monitor/
+.DS_Store
+Thumbs.db

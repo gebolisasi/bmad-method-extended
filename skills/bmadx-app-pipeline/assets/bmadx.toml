@@ -1,0 +1,62 @@
+# Project profile for the bmadx-app-pipeline skill. Copy to the repo root as `bmadx.toml`.
+# Values marked REQUIRED must be filled in before Phase 1. The rest may keep their defaults.
+
+[project]
+name = ""                      # REQUIRED. App name, e.g. "DriveQuiz"
+slug = ""                      # REQUIRED. lower-case-hyphenated, used for initiative-<slug>
+description = ""               # REQUIRED. one sentence: what and for whom
+primary_users = ""             # REQUIRED
+domain = ""                    # production domain, may stay empty until Phase 6
+domain_aliases = []            # domains that 301-redirect to the main domain
+mvp_live_date = ""             # YYYY-MM-DD. Policy: cut scope, never the date
+repo = ""                      # owner/name, private recommended
+
+[tech]
+stack = "Next.js PWA, PostgreSQL, Docker Compose, Nginx"   # change freely
+tests = "Vitest; database tested with in-process PostgreSQL (PGlite) or a container"
+login = ""                     # e.g. "Google OAuth + Cloudflare Turnstile"
+hosting = "VPS"                # VPS / PaaS / serverless
+app_port = 3000
+monitor_port = 8765
+
+[bmad]
+version = "7.2.1"              # BMad Method version pinned for this project
+modules = ["core-tools", "method"]
+initiative = ""                # automatic: initiative-<slug>
+output_folder = "_bmad-output"
+
+[docs]
+# Where the PRD lives. "repo" = a markdown file in the repo (portable to every agent, default).
+# "external" = a document in another service (Claude Docs, Google Docs, Notion); the repo keeps a
+# pointer file and the PRD is registered as a BMad knowledge source.
+prd_location = "repo"
+prd_link = ""                  # fill when prd_location = "external"
+runbook_dir = "docs/runbook"   # HITL steps live in the repo, not in a separate document
+handover_dir = "_bmad-output/handover"
+
+[work]
+language = "en"                # language for replies and documents, e.g. "en" or "id"
+reduce_em_dashes = true        # use a colon or comma instead of an em dash
+# How proposals are approved:
+# "per-item" = every coded proposal is sent and approved one at a time
+# "by-risk"  = low-risk proposals are sent as a group and may be approved together (default)
+approvals = "by-risk"
+# Story breakdown policy:
+# "mvp-full"    = MVP epics get full stories; later-phase epics get one placeholder entry with
+#                 refine = true so they still show on the monitor (default, recommended)
+# "all-upfront" = every epic gets full stories from the start
+breakdown = "mvp-full"
+deploy = "push-main"           # push-main / release-tag / manual
+staging = false                # true when a staging environment sits before production
+
+[design]
+artboard_width = 360           # px, phone screen
+font = ""                      # decided in the design-system story
+tokens = "design/tokens.css"   # single source of tokens for mockups and the app
+external_images_dir = "_bmad-output/design-images"   # PNG exports from other design tools, per story code
+
+[extensions]
+# Extra fields this skill adds to tickets.toml and story frontmatter. If a newer tickets.py
+# rejects them in frontmatter, set toml_only = true: the fields are then written to tickets.toml only.
+fields = ["code", "phase", "kind", "design"]
+toml_only = false

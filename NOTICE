@@ -1,0 +1,8 @@
+bmad-method-extended
+Copyright 2026 The bmad-method-extended contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It is designed to run alongside BMad Method (https://github.com/bmad-code-org/BMAD-METHOD),
+which is a separate project with its own license. BMad Method is not included in this
+repository and is installed separately by the user.

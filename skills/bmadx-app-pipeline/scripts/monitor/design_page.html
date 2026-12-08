@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<!-- Design canvas. Served by serve_monitor.py, which fills in __APP__ and __IMAGES__.
+     Mockups come from /design-data; story status comes from /state. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design canvas · __APP__</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body { display: grid; grid-template-columns: 240px 1fr 260px; font: 12px/1.45 system-ui, "Segoe UI", sans-serif; color: #222; background: #fff; }
+aside { overflow-y: auto; min-height: 0; background: #fff; }
+#left { border-right: 1px solid #e4e4e4; }
+#right { border-left: 1px solid #e4e4e4; padding: 14px; }
+.file-name { padding: 14px; font-size: 13px; font-weight: 600; border-bottom: 1px solid #eee; }
+.file-name a { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; }
+a { color: #1668dc; text-decoration: none; }
+h2 { font-size: 11px; font-weight: 600; color: #888; padding: 12px 14px 6px; }
+.row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 14px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.row span:first-of-type { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row:hover { background: #f4f4f4; }
+.row.active { background: #e8f1fd; }
+.row small { color: #999; }
+.dot { width: 8px; height: 8px; border-radius: 99px; flex-shrink: 0; background: #ddd; }
+#canvas { position: relative; overflow: hidden; background: #efefef; cursor: grab; touch-action: none; min-width: 0; }
+#canvas.dragging { cursor: grabbing; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: max-content; }
+.group { margin-bottom: 120px; }
+.group-title { font-size: 28px; font-weight: 600; color: #555; margin-bottom: 28px; white-space: nowrap; }
+.strip { display: flex; gap: 64px; align-items: flex-start; }
+.board { position: relative; }
+.label { position: absolute; left: 0; bottom: 100%; margin-bottom: 6px; font-size: 13px; color: #777; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.frame { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.14); min-width: 120px; min-height: 80px; }
+.frame iframe, .frame img { display: block; border: 0; pointer-events: none; }
+.frame img { width: 360px; height: auto; }
+.board.selected .frame { outline: calc(2px / var(--z)) solid #1668dc; }
+.board.selected .label { color: #1668dc; }
+.empty { width: 360px; height: 240px; border: 2px dashed #bbb; padding: 24px; font-size: 14px; color: #666; display: flex; flex-direction: column; gap: 10px; justify-content: center; }
+.tools { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 2px; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 3px; cursor: default; }
+.tools button { border: 0; background: none; font: inherit; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+.tools button:hover { background: #f0f0f0; }
+#percent { min-width: 48px; text-align: center; }
+#right h3 { font-size: 13px; margin-bottom: 8px; }
+#right dt { color: #888; margin-top: 10px; }
+#right ul { padding-left: 16px; color: #555; }
+#right li { margin-top: 6px; }
+</style>
+</head>
+<body>
+<aside id="left">
+  <div class="file-name">__APP__ · Design<a href="/">← Epic and story monitor</a></div>
+  <h2>Pages</h2><div id="pages"></div>
+  <h2>Artboards</h2><div id="layers"></div>
+</aside>
+<main id="canvas">
+  <div id="world"></div>
+  <div class="tools"><button id="smaller" title="Zoom out">−</button><span id="percent"></span><button id="bigger" title="Zoom in">+</button><button id="fit">Fit</button></div>
+</main>
+<aside id="right"></aside>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let pages = [], statuses = {}, active = '', selected = '', z = 1, x = 0, y = 0, last = '';
+let boards = [];
+// Mockup structure. The older class names are still accepted.
+const LABEL = '.artboard-label, .label-artboard';
+const NOTES = '.design-notes, .catatan-desain';
+const FRAME = '.artboard, .hp';
+
+function apply() {
+  $('world').style.transform = `translate(${x}px,${y}px) scale(${z})`;
+  $('world').style.setProperty('--z', z);
+  $('percent').textContent = Math.round(z * 100) + '%';
+}
+function zoomAt(factor, cx, cy) {
+  const nz = Math.min(4, Math.max(0.05, z * factor));
+  x = cx - (cx - x) * nz / z; y = cy - (cy - y) * nz / z; z = nz; apply();
+}
+function fit(target) {
+  const view = $('canvas').getBoundingClientRect(), world = $('world').getBoundingClientRect();
+  const r = (target || $('world')).getBoundingClientRect();
+  const left = (r.left - world.left) / z, top = (r.top - world.top) / z - (target ? 30 : 0);
+  const w = r.width / z, h = r.height / z + (target ? 30 : 0);
+  z = Math.min(1, (view.width - 80) / w, (view.height - 80) / h) || 1;
+  z = Math.max(z, 0.05);
+  x = (view.width - w * z) / 2 - left * z;
+  y = Math.max(40, (view.height - h * z) / 2) - top * z;
+  apply();
+}
+
+// One <section> in a mockup = one artboard, rendered in an iframe so each mockup's CSS stays isolated.
+function mockupBoards(page) {
+  if (!page.html) return [];
+  const doc = new DOMParser().parseFromString(page.html, 'text/html');
+  const head = [...doc.querySelectorAll('style, link[rel="stylesheet"]')].map((n) => n.outerHTML).join('');
+  let sections = [...doc.querySelectorAll('section')].filter((s) => !s.parentElement.closest('section'));
+  if (!sections.length) sections = [doc.body];
+  return sections.map((section, i) => {
+    const copy = section.cloneNode(true);
+    const labelNode = copy.querySelector(LABEL) || copy.firstElementChild;
+    const isLabel = labelNode && !labelNode.matches(FRAME) && !labelNode.querySelector(FRAME) && labelNode.textContent.length < 120;
+    const name = isLabel ? labelNode.textContent.trim() : `Screen ${i + 1}`;
+    if (isLabel) labelNode.remove();
+    const notes = [...copy.querySelectorAll(NOTES)];
+    const noteText = notes.flatMap((n) => (n.querySelectorAll('li').length ? [...n.querySelectorAll('li')] : [n]).map((li) => li.textContent.trim()));
+    notes.forEach((n) => n.remove());
+    const frames = [...copy.querySelectorAll(FRAME)];
+    const body = frames.length ? frames.map((f) => f.outerHTML).join('') : `<div style="max-width:800px;padding:16px">${copy.innerHTML}</div>`;
+    const srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">${head}<style>html,body{margin:0!important;padding:0!important;background:#fff!important;overflow:hidden}#root{display:inline-flex;gap:24px;align-items:flex-start;vertical-align:top}#root>*{margin:0!important;flex-shrink:0;box-shadow:none!important}</style></head><body><div id="root">${body}</div></body></html>`;
+    return { id: `${page.code}/h${i}`, page, name, srcdoc, notes: noteText, source: 'HTML mockup' };
+  });
+}
+function imageBoards(page) {
+  return page.images.map((img, i) => ({ id: `${page.code}/p${i}`, page, name: img.name, img: img.src, notes: [], source: 'Exported image' }));
+}
+
+function boardNode(board) {
+  const node = el('div', 'board'), frame = el('div', 'frame');
+  node.append(el('div', 'label', board.name), frame);
+  if (board.img) {
+    const img = el('img'); img.src = board.img; img.alt = board.name; frame.append(img);
+  } else if (board.srcdoc) {
+    const f = el('iframe');
+    f.setAttribute('sandbox', 'allow-same-origin');
+    f.title = board.name; f.width = 1200; f.height = 800;
+    f.onload = () => {
+      const d = f.contentDocument, root = d.getElementById('root');
+      const size = () => { f.width = Math.ceil(root.offsetWidth); f.height = Math.ceil(root.offsetHeight); };
+      size(); d.fonts.ready.then(size);
+    };
+    f.srcdoc = board.srcdoc; frame.append(f);
+  } else {
+    const empty = el('div', 'empty');
+    empty.append(el('b', null, 'No exported design image yet'), el('span', null, `Export from your design tool into __IMAGES__/${board.page.code}/ and the images show up here by themselves.`));
+    frame.append(empty);
+  }
+  node.onclick = () => select(board.id);
+  board.node = node;
+  return node;
+}
+
+function row(text, extra, isActive, onclick, color) {
+  const b = el('button', 'row' + (isActive ? ' active' : ''));
+  if (color !== undefined) { const t = el('i', 'dot'); if (color) t.style.background = color; b.append(t); }
+  b.append(el('span', null, text));
+  if (extra) b.append(el('small', null, extra));
+  b.title = text; b.onclick = onclick;
+  return b;
+}
+const colors = { backlog: '#c9ced6', ready: '#5b8def', in_progress: '#e2a52a', review: '#8b6fe8', done: '#2f9e55' };
+const statusLabel = { backlog: 'backlog', ready: 'ready', in_progress: 'in progress', review: 'review', done: 'done', dropped: 'dropped' };
+
+function sidebars() {
+  $('pages').replaceChildren(
+    row('All designs', '', !active, () => openPage('')),
+    ...pages.map((p) => row(`${p.code} ${p.title}`, '', active === p.code, () => openPage(p.code), colors[statuses[p.code]] || '')),
+  );
+  $('layers').replaceChildren(...boards.map((b) => row(b.name, active ? '' : b.page.code, selected === b.id, () => { select(b.id); fit(b.node); })));
+}
+function inspector() {
+  const box = $('right');
+  const b = boards.find((i) => i.id === selected);
+  const page = b ? b.page : pages.find((p) => p.code === active);
+  if (!page) {
+    box.replaceChildren(el('h3', null, 'Summary'), el('p', null, `${pages.length} stories have designs, ${boards.filter((i) => i.srcdoc || i.img).length} artboards shown. Click an artboard for details.`));
+    return;
+  }
+  const dl = el('dl');
+  const add = (k, v) => { const dd = el('dd'); dd.append(v); dl.append(el('dt', null, k), dd); };
+  add('Story', `${page.code} ${page.title}`);
+  add('Status', statusLabel[statuses[page.code]] || 'not read yet');
+  if (b) {
+    add('Source', b.srcdoc || b.img ? b.source : 'External link');
+    const f = b.node.querySelector('iframe, img, .empty');
+    add('Size', `${f.offsetWidth} × ${f.offsetHeight}`);
+  }
+  if (page.file) add('Mockup file', page.file);
+  if (page.link) { const a = el('a', null, 'Open design link'); a.href = page.link; a.target = '_blank'; a.rel = 'noopener'; add('Link', a); }
+  const out = [el('h3', null, b ? b.name : page.code), dl];
+  if (b && b.notes.length) { const ul = el('ul'); b.notes.forEach((n) => ul.append(el('li', null, n))); const h = el('h3', null, 'Design notes'); h.style.marginTop = '18px'; out.push(h, ul); }
+  box.replaceChildren(...out);
+}
+function select(id) {
+  selected = id;
+  boards.forEach((b) => b.node.classList.toggle('selected', b.id === id));
+  sidebars(); inspector();
+}
+
+function render() {
+  boards = [];
+  const groups = pages.filter((p) => !active || p.code === active).map((page) => {
+    const group = el('div', 'group'), line = el('div', 'strip');
+    let list = [...imageBoards(page), ...mockupBoards(page)];
+    if (page.link && !page.images.length && !page.html) list.unshift({ id: `${page.code}/empty`, page, name: 'External link', notes: [], source: 'External link' });
+    boards.push(...list);
+    line.append(...list.map(boardNode));
+    group.append(el('div', 'group-title', `${page.code} · ${page.title}`), line);
+    return group;
+  });
+  $('world').replaceChildren(...groups);
+  select(boards.some((b) => b.id === selected) ? selected : '');
+}
+function openPage(code) {
+  active = code; selected = ''; location.hash = code;
+  render(); setTimeout(fit, 400);
+}
+
+async function poll() {
+  try {
+    const text = await (await fetch('/design-data')).text();
+    const state = await (await fetch('/state')).json();
+    const next = {};
+    (state.tree || []).forEach((e) => e.stories.forEach((s) => { next[s.code] = s.status; }));
+    const statusChanged = JSON.stringify(next) !== JSON.stringify(statuses);
+    statuses = next;
+    if (text !== last) {
+      const first = !last;
+      last = text; pages = JSON.parse(text);
+      render();
+      if (first) setTimeout(fit, 600);
+    } else if (statusChanged) { sidebars(); inspector(); }
+  } catch (e) { /* server briefly down: try again */ }
+  setTimeout(poll, 3000);
+}
+
+const canvas = $('canvas');
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey || !e.shiftKey) zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+  else { x -= e.deltaY || e.deltaX; apply(); }
+}, { passive: false });
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { if (!e.target.closest('.tools')) drag = { x: e.clientX, y: e.clientY, moved: false }; });
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+  drag = { x: e.clientX, y: e.clientY, moved: true }; x += dx; y += dy; canvas.classList.add('dragging'); apply();
+});
+window.addEventListener('pointerup', () => { drag = null; canvas.classList.remove('dragging'); });
+const middle = (f) => zoomAt(f, canvas.clientWidth / 2, canvas.clientHeight / 2);
+$('bigger').onclick = () => middle(1.25);
+$('smaller').onclick = () => middle(0.8);
+$('fit').onclick = () => fit();
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') select(''); });
+
+active = decodeURIComponent(location.hash.slice(1));
+apply(); poll();
+</script>
+</body>
+</html>

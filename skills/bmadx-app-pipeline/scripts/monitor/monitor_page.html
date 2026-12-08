@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<!-- Live monitor page. Served by serve_monitor.py, which fills in /*__STYLE__*/, __EXTRA__, __STATUS__, __APP__.
+     The mind map and kanban are drawn here from the `tree` data the server sends over /events. -->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor · __APP__</title>
+<style>/*__STYLE__*/
+ html,body{height:100%}
+ body{display:flex;flex-direction:column;height:100vh;box-sizing:border-box;padding:16px 20px;overflow:hidden}
+ .top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-bottom:10px}
+ .top h1{margin:0}
+ .bar{display:flex;align-items:center;gap:8px;color:#6b7280;font-size:13px}
+ .dot{width:9px;height:9px;border-radius:50%;background:#9ca3af;flex:none}
+ .dot.on{background:#16a34a} .dot.off{background:#dc2626}
+ .seg{display:inline-flex;border:1px solid #d1d5db;border-radius:8px;overflow:hidden;margin-left:auto}
+ .seg button{font:inherit;font-size:13px;border:0;background:#fff;padding:6px 14px;cursor:pointer;color:#374151}
+ .seg button+button{border-left:1px solid #d1d5db}
+ .seg button.on{background:#1f2937;color:#fff}
+ .legend{margin-bottom:10px;align-items:center}
+ .legend button.chip{font:inherit;font-size:12.5px;cursor:pointer}
+ .legend button.chip.off{opacity:.4;text-decoration:line-through}
+ .legend button.chip.reset{background:#fff;border-color:#9ca3af;color:#374151}
+ .legend .sep{width:1px;height:18px;background:#d1d5db;margin:0 2px}
+ .legend .lbl{font-size:12.5px;color:#6b7280}
+ .chip.pr{background:#1e3a8a;border-color:#1e3a8a;color:#fff}
+ .chip.crit{background:#fff;border-color:#f3c98b;color:#b45309}
+ .err{display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;max-height:120px;overflow:auto}
+ #problems .problems{margin:0 0 10px}
+ .main{flex:1;min-height:0;display:flex;gap:12px}
+ body[data-mode="kanban"] #map, body[data-mode="map"] #kanban{display:none}
+ .wrap{flex:1;min-width:0;position:relative;overflow:hidden;padding:0;cursor:grab;user-select:none;touch-action:none}
+ .wrap.dragging{cursor:grabbing}
+ #canvas{position:absolute;inset:0}
+ #canvas svg{width:100%;height:100%;min-width:0}
+ .empty{padding:40px;text-align:center;color:#6b7280}
+ .zoom{position:absolute;top:10px;right:10px;display:flex;gap:4px;z-index:2}
+ .zoom button{font:inherit;font-size:13px;min-width:32px;height:30px;padding:0 10px;border:1px solid #d1d5db;background:#fff;border-radius:6px;cursor:pointer;color:#1f2937}
+ .zoom button:hover{background:#f3f4f6}
+ .zoom .gap{width:6px}
+ .hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:#9ca3af;pointer-events:none}
+ #canvas .node{cursor:pointer}
+ #canvas .faded{opacity:.38}
+ .prio{fill:#fff;font-size:11px;font-weight:700}
+ .crit{fill:#b45309;font-size:11px;font-weight:600}
+ .tog{cursor:pointer} .tog:hover circle{fill:#f3f4f6}
+ .togt{font-size:10px;fill:#374151}
+ .mini{cursor:pointer} .minit{font-size:11.5px;fill:#6b7280}
+ @keyframes flash{0%,50%{stroke:#f59e0b;stroke-width:4}100%{}}
+ .node.changed rect:first-of-type{animation:flash 4s ease-out}
+ .node.open rect:first-of-type{stroke:#2563eb;stroke-width:3.5}
+ .edge.open{stroke:#2563eb;stroke-width:3}
+ /* kanban */
+ #kanban{flex:1;min-width:0;overflow-x:auto}
+ .kb{display:flex;gap:10px;height:100%;min-width:min-content}
+ .col{flex:1 1 0;min-width:210px;display:flex;flex-direction:column;background:#eef0f3;border-radius:10px;min-height:0}
+ .col header{display:flex;align-items:center;gap:8px;padding:9px 12px 6px;font-size:13px;font-weight:600}
+ .col header .n{margin-left:auto;font-weight:500;color:#6b7280}
+ .col header .sw{width:10px;height:10px;border-radius:50%;border:1px solid}
+ .cards{overflow-y:auto;padding:4px 8px 10px;display:flex;flex-direction:column;gap:7px;flex:1;min-height:0}
+ .card{background:#fff;border:1px solid #e5e7eb;border-left:4px solid;border-radius:8px;padding:8px 10px;font-size:12.5px;cursor:pointer;box-shadow:0 1px 1px rgba(0,0,0,.03)}
+ .card:hover{border-color:#cbd5e1}
+ .card.blocked{border-color:#dc2626;border-width:2px 2px 2px 4px}
+ .card.open{outline:3px solid #2563eb;outline-offset:-1px}
+ @keyframes cflash{0%,50%{box-shadow:0 0 0 3px #f59e0b}100%{box-shadow:0 0 0 0 transparent}}
+ .card.changed{animation:cflash 4s ease-out}
+ .c1{display:flex;align-items:center;gap:6px}
+ .c1 b{font-size:12.5px}
+ .pp{background:#1e3a8a;color:#fff;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700}
+ .cr{color:#b45309;font-size:11px;font-weight:600}
+ .wk{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:#7a4b05;font-size:11px;font-weight:600}
+ .wk i{width:8px;height:8px;border-radius:50%;background:#f59e0b;animation:pulse 1.4s ease-in-out infinite}
+ .ct{margin:4px 0 5px;line-height:1.35;color:#111827}
+ .cm{color:#6b7280;font-size:11.5px}
+ .cb{color:#dc2626;font-size:11.5px;margin-top:4px}
+ .card.drop .ct{text-decoration:line-through;color:#6b7280}
+ /* panel */
+ aside{display:none;width:min(46%,680px);flex:none;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:auto;padding:16px 22px 24px;box-sizing:border-box}
+ body.panel-open aside{display:block}
+ .ph{display:flex;align-items:flex-start;gap:12px;position:sticky;top:-16px;background:#fff;padding:4px 0 10px;margin-top:-4px;border-bottom:1px solid #f1f2f4}
+ .ph .pk{font-size:12.5px;font-weight:600;color:#2563eb}
+ .ph h2{font-size:18px;margin:2px 0 0;line-height:1.3}
+ .ph button{margin-left:auto;font-size:20px;line-height:1;border:0;background:none;cursor:pointer;color:#6b7280;padding:4px 8px;border-radius:6px}
+ .ph button:hover{background:#f3f4f6}
+ .sum{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px;margin:12px 0 8px}
+ .sum dt{color:#6b7280} .sum dd{margin:0}
+ .st{display:inline-flex;align-items:center;gap:6px;border:1px solid;border-radius:999px;padding:1px 9px;font-size:12px}
+ .st .pd{width:8px;height:8px;border-radius:50%;background:#f59e0b;animation:pulse 1.4s ease-in-out infinite}
+ .link{color:#2563eb;cursor:pointer;text-decoration:none;border-bottom:1px dotted #93b4ea}
+ .slist{list-style:none;padding:0;margin:6px 0 0}
+ .slist li{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f1f2f4;font-size:13px}
+ .slist .k{font-weight:600;min-width:46px}
+ .slist .st{margin-left:auto}
+ .md{font-size:13.5px;line-height:1.55;color:#1f2937}
+ .md h2{font-size:17px;margin:20px 0 6px} .md h3{font-size:15px;margin:18px 0 6px;padding-bottom:3px;border-bottom:1px solid #f1f2f4} .md h4,.md h5,.md h6{font-size:13.5px;margin:14px 0 4px}
+ .md p{margin:6px 0} .md ul,.md ol{margin:6px 0;padding-left:20px} .md li{margin:3px 0}
+ .md code{background:#f3f4f6;border-radius:4px;padding:1px 4px;font-size:12.5px;font-family:ui-monospace,Consolas,monospace}
+ .md pre{background:#f6f7f9;border-radius:8px;padding:10px;overflow:auto} .md pre code{background:none;padding:0}
+ .md .tbl{overflow-x:auto;margin:8px 0}
+ .md table{border-collapse:collapse;font-size:12.5px;min-width:100%}
+ .md th,.md td{border:1px solid #e5e7eb;padding:5px 7px;text-align:left;vertical-align:top}
+ .md th{background:#f9fafb}
+ .md blockquote{margin:8px 0;padding:4px 12px;border-left:3px solid #d1d5db;color:#4b5563}
+ .md a{color:#2563eb}
+ details.fm{margin:10px 0;font-size:12.5px;color:#6b7280} details.fm pre{white-space:pre-wrap;background:#f6f7f9;border-radius:8px;padding:8px 10px;margin:6px 0 0}
+ .path{font-size:11.5px;color:#9ca3af;margin-top:16px;word-break:break-all}
+</style></head><body data-mode="map">
+<div class="top">
+ <h1>Epics and stories · __APP__</h1> <a href="/design" style="font-size:13px;margin-left:12px">Design canvas →</a>
+ <div class="bar"><span class="dot" id="dot"></span><span id="conn">Connecting...</span></div>
+ <div class="seg" id="modes"><button data-mode="map">Mind map</button><button data-mode="kanban">Kanban</button></div>
+</div>
+<div class="err" id="err"></div>
+<div class="legend" id="legend"></div>
+<div id="problems"></div>
+<div class="main">
+ <div class="wrap" id="map">
+  <div class="zoom">
+   <button data-z="expand" title="Expand all epics">Expand all</button><button data-z="collapse" title="Collapse all epics">Collapse all</button><span class="gap"></span>
+   <button data-z="in" title="Zoom in">+</button><button data-z="out" title="Zoom out">−</button><button data-z="fit" title="Show the whole map">Fit</button>
+  </div>
+  <div id="canvas"><div class="empty">Reading the ticket tree...</div></div>
+  <div class="hint">Mouse wheel: zoom · drag: pan · click a node: details · arrow on an epic: collapse</div>
+ </div>
+ <div id="kanban"><div class="empty">Reading the ticket tree...</div></div>
+ <aside id="panel"></aside>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const EXTRA = __EXTRA__;
+const STATUS = __STATUS__;                 // status -> [label, fill, border, ink], ordered backlog..dropped
+const ORDER = Object.keys(STATUS);
+const LS = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem("bmadx." + k)); return v ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("bmadx." + k, JSON.stringify(v)); } catch {} },
+};
+let collapsed = new Set(LS.get("collapsed", [])), hidden = new Set(LS.get("hidden", [])), mode = LS.get("mode", "map");
+let tree = [], readyTotal = 0, prevStatus = new Map(), loaded = false;
+const flashFrom = new Map();               // code -> highlight start time
+let base = null, view = null, userView = false, sel = null, lastPanel = "", lastUpdated = "";
+
+/* ---------- live connection ---------- */
+function setConn(ok) {
+  $("dot").className = "dot " + (ok ? "on" : "off");
+  $("conn").textContent = ok ? "Connected" + (lastUpdated ? ", updated " + lastUpdated : "") : "Disconnected, retrying...";
+}
+function allStories() { return tree.flatMap(e => e.stories.map(s => ({s, e}))); }
+function apply(s) {
+  if (s.loading) return;
+  if (s.tree) {
+    // 4-second highlight for stories whose status changed; it continues even if another update arrives meanwhile.
+    const now = Date.now(), next = new Map();
+    for (const e of s.tree) for (const st of e.stories) next.set(st.code, st.status + (st.blocked ? "!" : ""));
+    if (loaded) for (const [k, v] of next) if (prevStatus.get(k) !== v) flashFrom.set(k, now);
+    prevStatus = next; loaded = true;
+    tree = s.tree; readyTotal = s.ready_total || 0;
+    $("problems").innerHTML = s.problems || "";
+    document.title = "(" + s.done + "/" + s.total + ") Monitor · __APP__";
+    renderAll();
+    if (sel) renderPanel();
+  }
+  $("err").style.display = s.error ? "block" : "none";
+  $("err").textContent = s.error ? "tickets.py failed; the view below is the last known state:\n" + s.error : "";
+  lastUpdated = s.updated || "";
+  setConn(true);
+}
+const es = new EventSource("/events");
+es.onopen = () => setConn(true);
+es.onerror = () => setConn(false);
+es.onmessage = ev => apply(JSON.parse(ev.data));
+
+function renderAll() {
+  for (const [k, t] of flashFrom) if (Date.now() - t > 4000) flashFrom.delete(k);
+  document.body.dataset.mode = mode;
+  $("modes").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  renderLegend();
+  if (!loaded) return;
+  if (mode === "map") renderMap(); else renderKanban();
+  markOpen();
+}
+function flashAge(k) { const t = flashFrom.get(k); return t === undefined ? -1 : Date.now() - t; }
+
+/* ---------- legend + status filter ---------- */
+function renderLegend() {
+  const counts = Object.fromEntries(ORDER.map(k => [k, 0]));
+  for (const {s} of allStories()) counts[s.status]++;
+  const chips = ORDER.filter(k => k !== "dropped" || counts[k]).map(k => {
+    const [label, fill, stroke, ink] = STATUS[k];
+    return `<button class="chip${hidden.has(k) ? " off" : ""}" data-filter="${k}" title="Click to ${hidden.has(k) ? "show" : "hide"} ${label} stories" style="background:${fill};border-color:${stroke};color:${ink}">${label} · ${counts[k]}</button>`;
+  }).join("");
+  const reset = hidden.size ? `<button class="chip reset" data-filter="*">All</button>` : "";
+  $("legend").innerHTML = `<span class="lbl">Filter:</span>${chips}${reset}<span class="sep"></span>`
+    + `<span class="chip pr">#1 = order of ready stories</span><span class="chip crit">◆ critical path</span>` + EXTRA;
+}
+$("legend").addEventListener("click", e => {
+  const b = e.target.closest("[data-filter]"); if (!b) return;
+  const k = b.dataset.filter;
+  if (k === "*") hidden.clear(); else if (hidden.has(k)) hidden.delete(k); else hidden.add(k);
+  LS.set("hidden", [...hidden]); renderAll();
+});
+$("modes").addEventListener("click", e => {
+  const b = e.target.closest("[data-mode]"); if (!b) return;
+  mode = b.dataset.mode; LS.set("mode", mode); renderAll();
+});
+
+/* ---------- mind map ---------- */
+const W = {row: 34, box: 26, gap: 18, xr: 16, wr: 170, xe: 236, we: 270, xs: 566, ws: 430, y0: 52};  // y0: room for the toolbar
+const LINE = "#b8bec8";
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function clip(s, n) { s = String(s); return s.length <= n ? s : s.slice(0, Math.max(1, n - 1)).trimEnd() + "…"; }
+function num(k) { return parseInt(String(k).replace(/\D+/g, "")) || 0; }
+function visible(e) { return e.stories.filter(s => !hidden.has(s.status)); }
+
+function renderMap() {
+  const epics = [...tree].sort((a, b) => num(a.code) - num(b.code));
+  const lay = [];
+  let y = W.y0;
+  for (const e of epics) {
+    const vis = visible(e), col = collapsed.has(e.code) && e.stories.length > 0;
+    const shown = col ? [] : vis, n = Math.max(1, shown.length);
+    const rows = Array.from({length: n}, (_, i) => y + i * W.row);
+    lay.push({e, vis, col, shown, rows, cy: (rows[0] + rows[n - 1]) / 2 + W.box / 2});
+    y += n * W.row + W.gap;
+  }
+  const height = y - W.gap + W.y0, width = W.xs + W.ws + 16, rcy = height / 2;
+  const all = allStories(), done = all.filter(x => x.s.status === "done").length;
+  const P = [];
+  P.push(`<g><rect x="${W.xr}" y="${rcy - 32}" width="${W.wr}" height="64" rx="10" fill="#1f2937"/>`
+    + `<text x="${W.xr + W.wr / 2}" y="${rcy - 4}" text-anchor="middle" class="root">__APP__</text>`
+    + `<text x="${W.xr + W.wr / 2}" y="${rcy + 16}" text-anchor="middle" class="rootsub">${done}/${all.length} stories done</text></g>`);
+
+  for (const {e, vis, col, shown, rows, cy} of lay) {
+    const ns = e.stories.length, nd = e.stories.filter(s => s.status === "done").length;
+    const nw = e.stories.filter(s => s.status === "in_progress").length;
+    const x1 = W.xr + W.wr, x2 = W.xe;
+    const faded = hidden.size && (ns === 0 || vis.length === 0);
+    P.push(`<path d="M${x1} ${rcy} C${x1 + 30} ${rcy} ${x2 - 30} ${cy} ${x2} ${cy}" fill="none" stroke="${LINE}" stroke-width="1.25"/>`);
+    const ey = cy - 23, title = `${e.code} · ${e.title}`;
+    let sub = ns ? `${nd}/${ns} done` : "not broken down";
+    if (ns && hidden.size) sub += ` · ${vis.length} match`;
+    P.push(`<g class="node${faded ? " faded" : ""}" data-code="${esc(e.code)}"><title>${esc(title)} (${esc(e.phase)})</title>`
+      + `<rect x="${W.xe}" y="${ey}" width="${W.we}" height="46" rx="8" fill="#fff" stroke="#6b7280" stroke-width="1.25"${ns ? "" : ' stroke-dasharray="5 4"'}/>`
+      + `<text x="${W.xe + 12}" y="${ey + 19}" class="epic">${esc(clip(title, 32))}</text>`
+      + `<text x="${W.xe + 12}" y="${ey + 36}" class="sub">${esc(sub)}</text>`
+      + `<rect x="${W.xe + W.we - 96}" y="${ey + 29}" width="80" height="6" rx="3" fill="#e5e7eb"/>`
+      + `<rect x="${W.xe + W.we - 96}" y="${ey + 29}" width="${ns ? (80 * nd / ns).toFixed(1) : 0}" height="6" rx="3" fill="#16a34a"/>`
+      + (nw ? `<circle class="pulse" cx="${W.xe + W.we - 22}" cy="${ey + 14}" r="5" fill="#f59e0b"><title>${nw} stories in progress</title></circle>` : "")
+      + `</g>`);
+    if (!ns) continue;
+
+    const xa = W.xe + W.we;
+    if (col) {
+      // Collapsed epic: a small status bar in place of the stories; click to expand again.
+      const bw = 170; let bx = W.xs;
+      P.push(`<path d="M${xa} ${cy} L${W.xs} ${cy}" fill="none" stroke="${LINE}" stroke-width="1" stroke-dasharray="3 3"/>`);
+      let segs = "";
+      for (const k of ORDER) {
+        const c = vis.filter(s => s.status === k).length; if (!c) continue;
+        const w = bw * c / Math.max(1, vis.length);
+        segs += `<rect x="${bx}" y="${cy - 7}" width="${w}" height="14" fill="${STATUS[k][2]}"><title>${c} ${STATUS[k][0]}</title></rect>`;
+        bx += w;
+      }
+      const label = vis.length ? `${vis.length} stories collapsed${hidden.size ? " (matching the filter)" : ""}` : "0 matching stories, collapsed";
+      P.push(`<g class="mini" data-tog="${esc(e.code)}"><rect x="${W.xs}" y="${cy - 7}" width="${bw}" height="14" rx="3" fill="#f3f4f6" stroke="#d1d5db"/>${segs}`
+        + `<text x="${W.xs + bw + 10}" y="${cy + 4}" class="minit">${label}</text></g>`);
+    }
+    shown.forEach((s, i) => P.push(storyNode(s, rows[i], cy)));
+    // collapse button on the epic's right edge, drawn last so it sits above the edges
+    P.push(`<g class="tog" data-tog="${esc(e.code)}"><title>${col ? "Expand" : "Collapse"} stories of ${esc(e.code)}</title>`
+      + `<circle cx="${xa}" cy="${cy}" r="9" fill="#fff" stroke="#6b7280"/>`
+      + `<path d="${col ? `M${xa - 2} ${cy - 4} L${xa + 2.5} ${cy} L${xa - 2} ${cy + 4}` : `M${xa - 4} ${cy - 2} L${xa} ${cy + 2.5} L${xa + 4} ${cy - 2}`}" fill="none" stroke="#374151" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>`);
+  }
+  $("canvas").innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMinYMin meet" role="img" aria-label="Epic and story mind map of __APP__">${P.join("")}</svg>`;
+  base = {x: 0, y: 0, w: width, h: height};
+  if (!view || !userView) fitWidth(); else setView();
+}
+
+function storyNode(s, ry, cy) {
+  const [label, fill, stroke, ink] = STATUS[s.status];
+  const sy = ry + W.box / 2, x1 = W.xe + W.we + 9, x2 = W.xs;
+  const edge = `<path class="edge" data-edge="${esc(s.code)}" d="M${x1} ${cy} C${x1 + 24} ${cy} ${x2 - 26} ${sy} ${x2} ${sy}" fill="none" stroke="${LINE}" stroke-width="1"/>`;
+  // Right-hand content, laid out from right to left.
+  let rx = W.xs + W.ws - 10; const R = [];
+  if (s.status === "in_progress") {
+    R.push(`<circle class="pulse" cx="${rx - 4}" cy="${sy}" r="4.5" fill="#f59e0b"/>`); rx -= 14;
+    R.push(`<text x="${rx}" y="${ry + 17}" text-anchor="end" class="tag work" fill="${ink}">in progress</text>`); rx -= 72;
+  } else if (s.priority) {
+    const t = "#" + s.priority, w = 10 + t.length * 6.5;
+    R.push(`<rect x="${rx - w}" y="${ry + 5}" width="${w}" height="16" rx="8" fill="#1e3a8a"/><text x="${rx - w / 2}" y="${ry + 17}" text-anchor="middle" class="prio">${t}</text>`);
+    rx -= w + 7;
+  }
+  if (s.critical) { R.push(`<text x="${rx}" y="${ry + 17}" text-anchor="end" class="crit">◆ critical</text>`); rx -= 58; }
+  const tags = s.status === "in_progress" ? [] : [s.kind, s.phase && s.phase !== "MVP" ? "phase " + s.phase : ""].filter(Boolean);
+  const tagText = tags.join(" · "), tx = W.xs + 66;
+  if (tagText && (rx - tagText.length * 5.6 - 8 - tx) / 6.4 >= 30) {
+    R.push(`<text x="${rx}" y="${ry + 17}" text-anchor="end" class="tag" fill="${ink}">${esc(tagText)}</text>`);
+    rx -= tagText.length * 5.6 + 8;
+  }
+  const maxc = Math.floor((rx - tx) / 6.4);
+  let tip = `${s.code} ${s.title}\nStatus: ${label}`;
+  if (s.priority) tip += `\nReady order: #${s.priority} of ${readyTotal}`;
+  if (s.critical) tip += "\nOn the critical path";
+  tip += s.hitl ? "\nBuild supervised by a human (HITL)" : "\nBuild may run unattended";
+  if (s.blocked) tip += `\nBlocked: ${s.blocked_reason}`;
+  const age = flashAge(s.code);
+  return edge + `<g class="node${age >= 0 ? " changed" : ""}" data-code="${esc(s.code)}"><title>${esc(tip)}</title>`
+    + `<rect x="${W.xs}" y="${ry}" width="${W.ws}" height="${W.box}" rx="6" fill="${fill}" stroke="${s.blocked ? "#dc2626" : stroke}" stroke-width="${s.blocked ? 2 : 1}"${age >= 0 ? ` style="animation-delay:-${age}ms"` : ""}/>`
+    + `<text x="${W.xs + 10}" y="${ry + 17}" class="code" fill="${ink}">${esc(s.code)}</text>`
+    + `<text x="${tx}" y="${ry + 17}" class="story" fill="${ink}"${s.status === "dropped" ? ' text-decoration="line-through"' : ""}>${esc(clip(s.title, maxc))}</text>`
+    + R.join("") + `</g>`;
+}
+
+/* ---------- kanban ---------- */
+function renderKanban() {
+  const cols = ORDER.filter(k => !hidden.has(k) && (k !== "dropped" || allStories().some(x => x.s.status === k)));
+  if (!cols.length) { $("kanban").innerHTML = `<div class="empty">Every status is hidden by the filter. Click "All" above.</div>`; return; }
+  const items = allStories().map(({s, e}) => ({s, e, idx: e.stories.indexOf(s)}));
+  const html = cols.map(k => {
+    const [label, fill, stroke, ink] = STATUS[k];
+    const list = items.filter(x => x.s.status === k).sort((a, b) =>
+      k === "ready" ? (a.s.priority || 999) - (b.s.priority || 999) : (a.e.order - b.e.order) || (a.idx - b.idx));
+    const cards = list.map(({s, e}) => {
+      const age = flashAge(s.code);
+      const meta = [`${e.code} · ${e.title}`, s.kind, s.phase && s.phase !== "MVP" ? "phase " + s.phase : "", s.hitl ? "HITL" : ""].filter(Boolean).join(" · ");
+      return `<div class="card${s.blocked ? " blocked" : ""}${s.status === "dropped" ? " drop" : ""}${age >= 0 ? " changed" : ""}" data-code="${esc(s.code)}"`
+        + ` style="border-left-color:${stroke}${age >= 0 ? `;animation-delay:-${age}ms` : ""}">`
+        + `<div class="c1"><b style="color:${ink}">${esc(s.code)}</b>${s.priority ? `<span class="pp" title="Ready order">#${s.priority}</span>` : ""}`
+        + `${s.critical ? `<span class="cr" title="On the critical path">◆ critical</span>` : ""}`
+        + `${s.status === "in_progress" ? `<span class="wk"><i></i>in progress</span>` : ""}</div>`
+        + `<div class="ct">${esc(s.title)}</div><div class="cm">${esc(meta)}</div>`
+        + (s.blocked ? `<div class="cb">Blocked: ${esc(s.blocked_reason || "yes")}</div>` : "") + `</div>`;
+    }).join("");
+    return `<section class="col"><header><span class="sw" style="background:${fill};border-color:${stroke}"></span>${label}`
+      + `${k === "ready" ? '<span style="font-weight:400;color:#6b7280;font-size:12px">by priority</span>' : ""}<span class="n">${list.length}</span></header>`
+      + `<div class="cards">${cards || '<div class="empty" style="padding:16px;font-size:12.5px">Empty</div>'}</div></section>`;
+  }).join("");
+  // keep each column's scroll position across live updates
+  const scrolls = [...$("kanban").querySelectorAll(".cards")].map(c => c.scrollTop);
+  $("kanban").innerHTML = `<div class="kb">${html}</div>`;
+  $("kanban").querySelectorAll(".cards").forEach((c, i) => c.scrollTop = scrolls[i] || 0);
+}
+$("kanban").addEventListener("click", e => { const c = e.target.closest(".card[data-code]"); if (c) openItem(c.dataset.code); });
+
+/* ---------- zoom, pan, collapse ---------- */
+function aspect() { const r = $("canvas").getBoundingClientRect(); return r.width ? r.height / r.width : 1; }
+function svgEl() { return $("canvas").querySelector("svg"); }
+function setView() {
+  const svg = svgEl(); if (!svg || !view) return;
+  view.h = view.w * aspect();
+  svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+}
+function fitWidth() { const m = base.w * 0.01; view = {x: base.x - m, y: base.y, w: base.w + 2 * m}; userView = false; setView(); }
+function fitAll() {
+  const a = aspect(), m = base.w * 0.02;
+  let w = base.w + 2 * m, x = base.x - m, y = base.y;
+  if ((base.h + 2 * m) / w > a) { w = (base.h + 2 * m) / a; x = base.x - (w - base.w) / 2; y = base.y - m; }
+  else y = base.y - (w * a - base.h) / 2;
+  view = {x, y, w}; userView = true; setView();
+}
+function toSvg(clientX, clientY, inv) {
+  const svg = svgEl(), p = svg.createSVGPoint(); p.x = clientX; p.y = clientY;
+  return p.matrixTransform(inv || svg.getScreenCTM().inverse());
+}
+function zoomAt(f, p) {
+  if (!view) return;
+  const w = Math.min(base.w * 4, Math.max(base.w / 25, view.w * f)), k = w / view.w;
+  view.x = p.x - (p.x - view.x) * k; view.y = p.y - (p.y - view.y) * k; view.w = w;
+  userView = true; setView();
+}
+function zoomCenter(f) { const r = $("canvas").getBoundingClientRect(); zoomAt(f, toSvg(r.left + r.width / 2, r.top + r.height / 2)); }
+function toggleEpic(k) {
+  if (collapsed.has(k)) collapsed.delete(k); else collapsed.add(k);
+  LS.set("collapsed", [...collapsed]); renderAll();
+}
+
+const map = $("map");
+map.addEventListener("wheel", e => {
+  if (!svgEl()) return;
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 1 : 0.0015;
+  zoomAt(Math.exp(Math.max(-1, Math.min(1, e.deltaY * unit))), toSvg(e.clientX, e.clientY));
+}, {passive: false});
+map.addEventListener("dragstart", e => e.preventDefault());
+map.querySelector(".zoom").addEventListener("click", e => {
+  const z = e.target.closest("button")?.dataset.z;
+  if (z === "in") zoomCenter(0.75); else if (z === "out") zoomCenter(1 / 0.75); else if (z === "fit") fitAll();
+  else if (z === "expand") { collapsed.clear(); LS.set("collapsed", []); renderAll(); }
+  else if (z === "collapse") { collapsed = new Set(tree.filter(e => e.stories.length).map(e => e.code)); LS.set("collapsed", [...collapsed]); renderAll(); }
+});
+let drag = null, suppressClick = false;
+map.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || e.target.closest(".zoom") || !svgEl()) return;
+  drag = {x: e.clientX, y: e.clientY, view: {...view}, inv: svgEl().getScreenCTM().inverse(), moved: false};
+});
+window.addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+  drag.moved = true; map.classList.add("dragging");
+  const a = toSvg(drag.x, drag.y, drag.inv), b = toSvg(e.clientX, e.clientY, drag.inv);
+  view.x = drag.view.x - (b.x - a.x); view.y = drag.view.y - (b.y - a.y); view.w = drag.view.w;
+  userView = true; setView();
+});
+window.addEventListener("pointerup", () => {
+  if (drag && drag.moved) { suppressClick = true; setTimeout(() => suppressClick = false, 0); }
+  drag = null; map.classList.remove("dragging");
+});
+new ResizeObserver(() => { if (base && !userView) fitWidth(); else setView(); }).observe($("canvas"));
+map.addEventListener("click", e => {
+  if (suppressClick || e.target.closest(".zoom")) return;
+  const t = e.target.closest("[data-tog]");
+  if (t) { toggleEpic(t.dataset.tog); return; }
+  const g = e.target.closest(".node[data-code]");
+  if (g) openItem(g.dataset.code);
+});
+
+/* ---------- detail panel ---------- */
+$("panel").addEventListener("click", e => {
+  const t = e.target.closest("[data-open]");
+  if (t) { e.preventDefault(); openItem(t.dataset.open); }
+  if (e.target.closest("#close")) closePanel();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && sel) closePanel(); });
+
+function find(code) {
+  for (const ep of tree) {
+    if (ep.code === code) return {kind: "epic", item: ep, epic: ep};
+    for (const s of ep.stories) if (s.code === code) return {kind: "story", item: s, epic: ep};
+  }
+  return null;
+}
+function openItem(code) {
+  sel = code; lastPanel = "";
+  document.body.classList.add("panel-open");
+  markOpen(); renderPanel(true);
+}
+function closePanel() { sel = null; document.body.classList.remove("panel-open"); markOpen(); }
+function markOpen() {
+  document.querySelectorAll("#canvas .open, #kanban .open").forEach(n => n.classList.remove("open"));
+  if (!sel) return;
+  const q = `[data-code="${CSS.escape(sel)}"], [data-edge="${CSS.escape(sel)}"]`;
+  document.querySelectorAll(`#canvas :is(${q}), #kanban :is(${q})`).forEach(n => n.classList.add("open"));
+}
+function chip(st) {
+  const [label, fill, stroke, ink] = STATUS[st] || [st, "#fff", "#ccc", "#333"];
+  return `<span class="st" style="background:${fill};border-color:${stroke};color:${ink}">${st === "in_progress" ? '<span class="pd"></span>' : ""}${esc(label)}</span>`;
+}
+function codeLink(k) { return find(k) ? `<a class="link" data-open="${esc(k)}">${esc(k)}</a>` : esc(k); }
+
+async function renderPanel(scrollTop) {
+  const f = find(sel), panel = $("panel");
+  let head, sum = "", href = "";
+  if (!f) {
+    head = `<div class="ph"><div><div class="pk">${esc(sel)}</div><h2>No longer in the ticket tree</h2></div><button id="close" title="Close (Esc)">×</button></div>`;
+  } else {
+    const it = f.item; href = it.href;
+    head = `<div class="ph"><div><div class="pk">${f.kind === "epic" ? "Epic " : ""}${esc(it.code)}</div><h2>${esc(it.title)}</h2></div><button id="close" title="Close (Esc)">×</button></div>`;
+    if (f.kind === "story") {
+      const rows = [["Status", chip(it.status)]];
+      if (it.priority) rows.push(["Priority", `<span class="pp">#${it.priority}</span> of ${readyTotal} ready stories`]);
+      if (it.critical) rows.push(["Critical path", `<span class="cr">◆ yes</span>, delaying this story delays finishing every story`]);
+      rows.push(["Epic", `${codeLink(f.epic.code)} · ${esc(f.epic.title)}`], ["Phase", esc(it.phase || "-")], ["Kind", esc(it.kind || "-")],
+        ["Build", it.hitl ? "supervised by a human (HITL)" : "may run unattended"], ["After", it.after && it.after.length ? it.after.map(codeLink).join(", ") : "-"]);
+      if (it.blocked) rows.push(["Blocked", `<span style="color:#dc2626">${esc(it.blocked_reason || "yes")}</span>`]);
+      sum = `<dl class="sum">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+    } else {
+      const ns = it.stories.length, nd = it.stories.filter(s => s.status === "done").length;
+      const nw = it.stories.filter(s => s.status === "in_progress").length;
+      sum = `<dl class="sum"><dt>Phase</dt><dd>${esc(it.phase || "-")}</dd><dt>Epic order</dt><dd>#${it.order + 1} in tickets.toml</dd><dt>Progress</dt><dd>${ns ? `${nd}/${ns} done` : "not broken down"}${nw ? ` · ${chip("in_progress")} ${nw}` : ""}</dd></dl>`
+        + (ns ? `<ul class="slist">${it.stories.map(s => `<li><a class="link k" data-open="${esc(s.code)}">${esc(s.code)}</a><span>${esc(s.title)}</span>`
+          + `${s.priority ? `<span class="pp">#${s.priority}</span>` : ""}${s.critical ? `<span class="cr">◆</span>` : ""}${chip(s.status)}</li>`).join("")}</ul>` : "");
+    }
+  }
+  let body = "";
+  if (href) {
+    try {
+      const r = await fetch(href, {cache: "no-store"});
+      const md = r.ok ? renderMd(await r.text()) : {fm: "", html: "<p>File not found.</p>"};
+      body = (md.fm ? `<details class="fm"><summary>Frontmatter</summary><pre>${esc(md.fm)}</pre></details>` : "")
+        + `<div class="md">${md.html}</div><div class="path">${esc(decodeURIComponent(href.replace(/^\/file\//, "")))}</div>`;
+    } catch (err) { body = `<p>Could not load the file: ${esc(err)}</p>`; }
+  } else if (f) body = `<p class="path">No story file yet.</p>`;
+  if (!sel || (f && f.item.code !== sel)) return;           // the panel was closed or moved while waiting
+  const html = head + sum + body;
+  if (html === lastPanel) return;                           // unchanged: keep the reading position
+  const keep = panel.scrollTop;
+  panel.innerHTML = html; lastPanel = html;
+  panel.scrollTop = scrollTop === true ? 0 : keep;
+}
+
+/* ---------- simple markdown ---------- */
+function inline(s) {
+  return s.split(/(`[^`]*`)/).map(part => {
+    if (/^`[^`]*`$/.test(part)) return "<code>" + esc(part.slice(1, -1)) + "</code>";
+    let t = esc(part);
+    t = t.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+    t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    t = t.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+    return t;
+  }).join("");
+}
+const LIST = /^(\s*)([-*+]|\d+\.)\s+(.*)$/;
+function renderMd(src) {
+  let fm = "", body = src.replace(/\r\n/g, "\n");
+  const m = body.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (m) { fm = m[1]; body = body.slice(m[0].length); }
+  const L = body.split("\n"), out = [];
+  let i = 0;
+  while (i < L.length) {
+    const l = L[i];
+    if (!l.trim()) { i++; continue; }
+    const h = l.match(/^(#{1,6})\s+(.*)$/);
+    if (h) { const n = Math.min(h[1].length + 1, 6); out.push(`<h${n}>${inline(h[2])}</h${n}>`); i++; continue; }
+    if (/^```/.test(l)) {
+      const buf = []; i++;
+      while (i < L.length && !/^```/.test(L[i])) buf.push(L[i++]);
+      i++; out.push("<pre><code>" + esc(buf.join("\n")) + "</code></pre>"); continue;
+    }
+    if (/^\s*\|/.test(l) && i + 1 < L.length && /^\s*\|?\s*:?-{3,}/.test(L[i + 1])) {
+      const row = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      const head = row(l); i += 2; const rows = [];
+      while (i < L.length && /^\s*\|/.test(L[i])) rows.push(row(L[i++]));
+      out.push('<div class="tbl"><table><thead><tr>' + head.map(c => "<th>" + inline(c) + "</th>").join("") + "</tr></thead><tbody>"
+        + rows.map(r => "<tr>" + r.map(c => "<td>" + inline(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>");
+      continue;
+    }
+    if (LIST.test(l)) {
+      const ordered = /^\s*\d+\./.test(l), items = [];
+      while (i < L.length && LIST.test(L[i])) {
+        const mm = L[i].match(LIST); let text = mm[3];
+        const task = text.match(/^\[( |x|X)\]\s+(.*)$/);
+        if (task) text = (task[1].trim() ? "☑ " : "☐ ") + task[2];
+        i++;
+        while (i < L.length && L[i].trim() && !LIST.test(L[i]) && /^\s{2,}/.test(L[i])) text += " " + L[i++].trim();
+        items.push(`<li style="margin-left:${Math.floor(mm[1].length / 2) * 18}px">${inline(text)}</li>`);
+      }
+      out.push((ordered ? "<ol>" : "<ul>") + items.join("") + (ordered ? "</ol>" : "</ul>")); continue;
+    }
+    if (/^>/.test(l)) {
+      const buf = [];
+      while (i < L.length && /^>/.test(L[i])) buf.push(L[i++].replace(/^>\s?/, ""));
+      out.push("<blockquote>" + inline(buf.join(" ")) + "</blockquote>"); continue;
+    }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { out.push("<hr>"); i++; continue; }
+    const buf = [];
+    while (i < L.length && L[i].trim() && !/^(#{1,6}\s|```|\s*\||>)/.test(L[i]) && !LIST.test(L[i])) buf.push(L[i++].trim());
+    if (!buf.length) buf.push(L[i++]);
+    out.push("<p>" + inline(buf.join(" ")) + "</p>");
+  }
+  return {fm, html: out.join("\n")};
+}
+
+renderAll();
+</script>
+</body></html>

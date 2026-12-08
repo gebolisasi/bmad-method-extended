@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{E1-S4} mockup: {story title}</title>
+<!-- Tokens from a single source. This path is correct for a story in
+     <output>/initiative-<slug>/tickets/epic-<name>/tickets/; adjust it if the story lives elsewhere.
+     The /design canvas inlines this file automatically. -->
+<link rel="stylesheet" href="../../../../../design/tokens.css">
+<style>
+/* Structure read by the /design canvas: section > .artboard-label + .artboard (+ ul.design-notes). */
+* { box-sizing: border-box; margin: 0; }
+body { font-family: var(--font); background: #E9ECEF; color: var(--text); padding: 32px; }
+h1.page { font-size: 1.25rem; margin-bottom: 4px; }
+p.page { font-size: var(--text-small); color: var(--text-secondary); margin-bottom: 24px; max-width: 760px; }
+.mockup-page { display: flex; gap: 48px; align-items: flex-start; flex-wrap: wrap; }
+.artboard-label { font-size: var(--text-small); font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; }
+.artboard { width: 360px; min-height: 640px; background: var(--background); display: flex; flex-direction: column; box-shadow: 0 1px 3px rgba(0,0,0,.12); overflow: hidden; }
+.design-notes { max-width: 360px; margin-top: 12px; padding-left: 18px; font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); }
+.k { display: inline-block; padding: 0 6px; border-radius: 6px; background: #fff; border: 1px dashed var(--control-border); font-weight: 600; font-size: .75rem; }
+
+.content { display: flex; flex-direction: column; gap: var(--space); padding: 16px 16px 24px; flex: 1; }
+.title-screen { font-size: var(--text-title-screen); line-height: var(--leading-title-screen); font-weight: 700; }
+.small { font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-secondary); }
+.button { height: var(--button-height); border-radius: var(--button-radius); border: 0; width: 100%; font: 600 var(--text-body) var(--font); background: var(--primary); color: #fff; }
+.button:disabled { background: var(--disabled); color: var(--text-disabled); }
+.card { border: 1px solid var(--border); border-radius: var(--card-radius); padding: 16px; }
+.error { background: var(--error-bg); color: var(--error); border-radius: 12px; padding: 12px; font-size: var(--text-small); }
+footer { padding: 12px 16px; font-size: .75rem; color: var(--text-secondary); border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<h1 class="page">{E1-S4}: {story title}</h1>
+<p class="page">Mockup for approval before any code. One section per screen; every important state is shown.</p>
+
+<div class="mockup-page">
+  <section>
+    <div class="artboard-label">1 · {screen name}, normal state</div>
+    <div class="artboard">
+      <div class="content">
+        <h2 class="title-screen">{screen title}</h2>
+        <p class="small">{real copy from the PRD}</p>
+        <div class="card">{core component}</div>
+        <button class="button">{main action}</button>
+      </div>
+      <footer>{disclaimer required by the invariants}</footer>
+    </div>
+    <ul class="design-notes">
+      <li><span class="k">K1</span> {note or decision that needs approval}</li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="artboard-label">2 · {screen name}, error state</div>
+    <div class="artboard">
+      <div class="content">
+        <h2 class="title-screen">{screen title}</h2>
+        <div class="error">{a clear error message}</div>
+        <button class="button">Try again</button>
+      </div>
+      <footer>{disclaimer required by the invariants}</footer>
+    </div>
+  </section>
+</div>
+</body>
+</html>
